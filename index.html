@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>MediAlarme – Dona Graça</title>
+
+<style>
+:root{
+    --violeta:#ede9fe;
+    --violeta-card:#ddd6fe;
+    --violeta-header:#a78bfa;
+    --amarelo:#fde047;
+}
+
+*{ box-sizing:border-box; }
+
+body{
+    margin:0;
+    font-family: Arial, sans-serif;
+    background: var(--violeta);
+}
+
+.container{
+    max-width:480px;
+    margin:auto;
+    min-height:100vh;
+    padding:16px;
+}
+
+header{
+    background:var(--violeta-header);
+    color:#2e1065;
+    padding:16px;
+    text-align:center;
+    border-radius:16px;
+}
+
+.card{
+    background:var(--violeta-card);
+    padding:16px;
+    border-radius:16px;
+    margin-top:16px;
+}
+
+label{
+    font-weight:bold;
+    margin-top:12px;
+    display:block;
+    color:#3b0764;
+    font-size:16px;
+}
+
+input, select, button{
+    width:100%;
+    padding:16px;
+    margin-top:6px;
+    font-size:18px;
+    border-radius:14px;
+    border:none;
+}
+
+button{
+    background:#7c3aed;
+    color:#fff;
+    font-weight:bold;
+}
+
+.alarm{
+    background:#f5f3ff;
+    border-left:6px solid #7c3aed;
+    padding:14px;
+    margin-top:12px;
+    border-radius:14px;
+}
+
+.alarm-actions button{
+    background:#dc2626;
+    margin-top:10px;
+}
+
+.delete-all{ background:#991b1b; }
+
+#alarmPanel{
+    position:fixed;
+    inset:0;
+    background:var(--amarelo);
+    color:#000;
+    display:none;
+    align-items:center;
+    justify-content:center;
+    flex-direction:column;
+    text-align:center;
+    z-index:9999;
+    padding:20px;
+}
+
+#alarmPanel h1{
+    font-size:36px;
+    margin-bottom:10px;
+}
+
+#alarmPanel p{
+    font-size:22px;
+    margin:8px 0;
+}
+
+#alarmPanel h2{
+    font-size:42px;
+    font-weight:bold;
+    background:#fff;
+    padding:14px 22px;
+    border-radius:20px;
+    margin:15px 0;
+}
+
+footer{
+    text-align:center;
+    font-size:14px;
+    color:#4c1d95;
+    margin:20px 0;
+}
+</style>
+</head>
+
+<body>
+
+<div id="alarmPanel">
+    <h1>⏰ ATENÇÃO</h1>
+    <p>Dona Graça, hora de tomar</p>
+    <h2 id="alarmText">MEDICAMENTO</h2>
+
+    <button onclick="stopAlarm()">DESLIGAR ALARME</button>
+</div>
+
+<div class="container">
+<header>
+    <h1>MediAlarme</h1>
+    <p><strong>Paciente: Dona Graça</strong></p>
+</header>
+
+<div class="card">
+    <label>Nome do medicamento</label>
+    <input id="medName" placeholder="Ex: Antibiótico">
+
+    <label>Horário</label>
+    <input type="time" id="medTime">
+
+    <label>Repetição</label>
+    <select id="repeat">
+        <option value="permanent">Permanente</option>
+        <option value="weekly">Semanal</option>
+        <option value="monthly">Mensal</option>
+    </select>
+
+    <button onclick="addAlarm()">SALVAR LEMBRETE</button>
+</div>
+
+<div class="card">
+    <h3>📋 Lembretes</h3>
+    <div id="alarmList"></div>
+    <button class="delete-all" onclick="deleteAll()">🗑️ APAGAR TODOS</button>
+</div>
+
+<footer>
+    Roger Mendes (12 98846-1978) © 2025
+</footer>
+</div>
+
+<audio id="audio" loop>
+    <source src="https://actions.google.com/sounds/v1/alarms/alarm_clock.ogg">
+</audio>
+
+<script>
+const patientName = "Dona Graça";
+let alarms = JSON.parse(localStorage.getItem("alarms")) || [];
+const audio = document.getElementById("audio");
+
+function save(){
+    localStorage.setItem("alarms", JSON.stringify(alarms));
+}
+
+function addAlarm(){
+    if(!medName.value || !medTime.value){
+        alert("Preencha todos os campos");
+        return;
+    }
+
+    alarms.push({
+        id: Date.now(),
+        med: medName.value.toUpperCase(),
+        time: medTime.value,
+        repeat: repeat.value,
+        last: null
+    });
+
+    save();
+    medName.value="";
+    render();
+}
+
+function render(){
+    alarmList.innerHTML="";
+    alarms.forEach(a=>{
+        alarmList.innerHTML += `
+        <div class="alarm">
+            <strong>${a.med}</strong><br>
+            ⏰ ${a.time} | 🔁 ${translate(a.repeat)}
+            <div class="alarm-actions">
+                <button onclick="deleteOne(${a.id})">APAGAR</button>
+            </div>
+        </div>`;
+    });
+}
+render();
+
+function translate(r){
+    if(r==="permanent") return "Permanente";
+    if(r==="weekly") return "Semanal";
+    if(r==="monthly") return "Mensal";
+}
+
+function deleteOne(id){
+    if(!confirm("Deseja apagar este lembrete?")) return;
+    alarms = alarms.filter(a => a.id !== id);
+    save();
+    render();
+}
+
+function deleteAll(){
+    if(!confirm("Deseja apagar TODOS os lembretes?")) return;
+    alarms=[];
+    save();
+    render();
+}
+
+setInterval(checkAlarms,1000);
+
+function checkAlarms(){
+    const now = new Date();
+    const timeNow = now.toTimeString().slice(0,5);
+    const today = now.toISOString().slice(0,10);
+
+    alarms.forEach(a=>{
+
+        if(a.time !== timeNow) return;
+
+        // Permanente: toca todo dia, mas só uma vez por dia
+        if(a.repeat === "permanent" && a.last === today) return;
+
+        // Semanal
+        if(a.repeat === "weekly" && a.last){
+            if((now - new Date(a.last)) < 7 * 86400000) return;
+        }
+
+        // Mensal
+        if(a.repeat === "monthly" && a.last){
+            if(new Date(a.last).getMonth() === now.getMonth()) return;
+        }
+
+        triggerAlarm(a);
+        a.last = today;
+
+        save();
+        render();
+    });
+}
+
+function triggerAlarm(a){
+    alarmText.innerText = a.med;
+    document.getElementById("alarmPanel").style.display="flex";
+    audio.play();
+    speak(`${patientName}, hora de tomar ${a.med}.`);
+}
+
+function stopAlarm(){
+    audio.pause();
+    audio.currentTime = 0;
+    document.getElementById("alarmPanel").style.display = "none";
+}
+
+function speak(text){
+    if(!("speechSynthesis" in window)) return;
+    const msg = new SpeechSynthesisUtterance(text);
+    msg.lang="pt-BR";
+    speechSynthesis.cancel();
+    speechSynthesis.speak(msg);
+}
+</script>
+
+</body>
+</html>
